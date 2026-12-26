@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+import readline from "node:readline";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const dockUrl = pathToFileURL(path.join(os.homedir(), ".local", "bin", "agent-dock.mjs")).href;
+const { reportAgent } = await import(dockUrl);
+const directUrl = ["http://", "127.0.0.1", ":8384/api/claude-status"].join("");
+
+const pid = process.pid;
+const activeSids = new Set();
+
+async function sendDirect(state, message, preview = "", tool = "") {
+  const effectiveTool = tool || message;
+  await fetch(directUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      state,
+      tool: effectiveTool,
+      message,
+      preview,
+      timestamp: new Date().toISOString(),
+      session: { started_at: new Date().toISOString(), tool_calls: 1 },
+    }),
+  });
+}
+
+async function cleanup() {
+  for (const sid of activeSids) {
+    await reportAgent({ agent: "OpenCode", state: "closed", sid, pid });
+  }
+  activeSids.clear();
+}
+
+// One-shot CLI mode: dock-preview <state> "<message>" ["<preview>"]
+const args = process.argv.slice(2);
+if (args.length >= 2) {
+  const [state, message, preview = ""] = args;
+  await sendDirect(state, message, preview);
+  console.log(`Sent -> state="${state}" | message="${message}" (${message.length} chars) | preview="${preview}" (${preview.length} chars)`);
+  process.exit(0);
+}
+
+// Interactive REPL mode
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+console.log(`
+=== Arctis Omni Dock UI Previewer ===
+Commands:
+  1                  -> OpenCode Thinking
+  2                  -> OpenCode Running Tool (WebSearch)
+  3                  -> OpenCode Waiting Approval
+  4                  -> OpenCode Finished (Holds until next prompt)
+  5                  -> Multi-Agent (OC: Waiting + CC: Done)
+  6                  -> Stuck Alert (STUCK >60s)
+  text <msg> | <prv> -> Test custom bubble text (e.g. text OC: Running | Edit main.py)
+  state <s> <m> <p>  -> Test raw Clawd state (thinking|tool|success|error|idle|not_running)
+  clear              -> Reset dock to sleeping Clawd & exit
+`);
+
+rl.setPrompt("dock> ");
+rl.prompt();
+
+rl.on("line", async (line) => {
+  const input = line.trim();
+  if (!input) return rl.prompt();
+
+  if (input === "clear" || input === "exit" || input === "q") {
+    await cleanup();
+    await sendDirect("not_running", "No active agents", "Ready for session");
+    console.log("Dock cleared.");
+    process.exit(0);
+  } else if (input === "1") {
+    await cleanup();
+    activeSids.add("p1");
+    await reportAgent({ agent: "OpenCode", state: "Thinking", detail: "Reasoning...", sid: "p1", pid });
+    console.log("Showing: Single OpenCode Thinking");
+  } else if (input === "2") {
+    await cleanup();
+    activeSids.add("p1");
+    await reportAgent({ agent: "OpenCode", state: "Running", detail: "WebSearch", sid: "p1", pid });
+    console.log("Showing: Single OpenCode Tool Running");
+  } else if (input === "3") {
+    await cleanup();
+    activeSids.add("p1");
+    await reportAgent({ agent: "OpenCode", state: "Waiting", detail: "Approve edit", sid: "p1", pid });
+    console.log("Showing: Single OpenCode Waiting Approval");
+  } else if (input === "4") {
+    await cleanup();
+    activeSids.add("p1");
+    await reportAgent({ agent: "OpenCode", state: "Done", detail: "Finished", sid: "p1", pid });
+    console.log("Showing: Single OpenCode Finished (persistent hold)");
+  } else if (input === "5") {
+    await cleanup();
+    activeSids.add("p1");
+    activeSids.add("p2");
+    await reportAgent({ agent: "OpenCode", state: "Waiting", detail: "Approve", sid: "p1", pid });
+    await reportAgent({ agent: "Claude", state: "Done", detail: "Finished", sid: "p2", pid });
+    console.log("Showing: Multi-Agent rotating (OC: Waiting <-> CC: Done)");
+  } else if (input === "6") {
+    await cleanup();
+    await sendDirect("error", "OC: STUCK (65s)", "No response", "STUCK");
+    console.log("Showing: Stuck Alert");
+  } else if (input.startsWith("text ")) {
+    await cleanup();
+    const parts = input.slice(5).split("|").map((s) => s.trim());
+    const msg = parts[0] || "";
+    const prv = parts[1] || "";
+    await sendDirect("thinking", msg, prv);
+    console.log(`Previewing -> message="${msg}" (${msg.length} chars) | preview="${prv}" (${prv.length} chars)`);
+  } else if (input.startsWith("state ")) {
+    await cleanup();
+    const [, st = "idle", msg = "Test", prv = ""] = input.split(" ");
+    await sendDirect(st, msg, prv);
+    console.log(`Previewing raw state="${st}" -> message="${msg}" | preview="${prv}"`);
+  } else {
+    // Any arbitrary prompt text you type directly previews in the bubble
+    await cleanup();
+    await sendDirect("thinking", input, "Custom preview");
+    console.log(`Previewing -> "${input}" (${input.length} chars)`);
+  }
+  rl.prompt();
+});
+
+rl.on("SIGINT", async () => {
+  await cleanup();
+  process.exit(0);
+});

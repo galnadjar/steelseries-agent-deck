@@ -1,0 +1,48 @@
+{
+  "config_name": "AI Agent Dock (128x64 Omni)",
+  "game_name": "STEELCLOCK",
+  "game_display_name": "SteelClock",
+  "refresh_rate_ms": 100,
+  "backend": "direct",
+  "display": {
+    "width": 128,
+    "height": 64,
+    "background": 0
+  },
+  "direct_driver": {
+    "vid": "1038",
+    "pid": "2290",
+    "interface": "mi_03",
+    "brightness": 6
+  },
+  "widgets": [
+    {
+      "type": "claude_code",
+      "id": "clawd",
+      "enabled": true,
+      "position": { "x": 0, "y": 0, "w": 128, "h": 64, "z": 0 },
+      "style": { "background": 0, "border": -1, "padding": 0 },
+      "text": { "font": "5x7", "size": 7, "align": { "h": "left", "v": "top" } },
+      "claude_code": {
+        "intro_duration": 2,
+        "idle_animations": true,
+        "intro_title": "Agent Deck Ready!\nWaiting for session",
+        "auto_hide": false,
+        "sprite_size": "large",
+        "show_text": true,
+        "show_timer": true,
+        "show_subagent": true,
+        "notify": {
+          "thinking": -1,
+          "tool": -1,
+          "success": -1,
+          "error": -1,
+          "idle": -1,
+          "not_running": -1
+        }
+      },
+      "update_interval": 0.1
+    }
+  ]
+}
+
