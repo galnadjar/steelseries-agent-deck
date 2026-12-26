@@ -12,3 +12,7 @@ Custom 128×64 OLED status display for SteelSeries Arctis Nova Pro Omni (`VID 10
 ```bash
 ./integration/install.sh
 
+
+## Credits & Upstream Attribution
+- Built on **[pozitronik/steelclock-go](https://github.com)** — original SteelSeries OLED clock, direct USB HID driver, and Clawd sprite engine.
+- Distributed under the terms of the original [`LICENSE`](./LICENSE) file included in this repository.
